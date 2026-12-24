@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>引換券（テスト）| 南国石油</title>
+<style>
+  body{margin:0;font-family:'Helvetica Neue',Arial,sans-serif;background:#f4f4f6;color:#222}
+  header{background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;padding:14px 16px;font-weight:bold}
+  .test{background:#e63946;color:#fff;font-size:13px;padding:6px 16px}
+  main{padding:12px 14px 40px;max-width:520px;margin:0 auto}
+  h2{font-size:16px;margin:20px 0 8px}
+  .card{background:#fff;border-radius:10px;padding:14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .name{font-weight:bold;margin-bottom:4px}
+  .sub{font-size:13px;color:#666;margin-bottom:10px}
+  button{width:100%;border:0;border-radius:8px;padding:16px;font-size:17px;font-weight:bold;background:#06c755;color:#fff}
+  button.use{background:#e63946}
+  button.cancel{background:#999;margin-top:8px}
+  button:disabled{background:#bbb}
+  #msg{padding:20px;text-align:center}
+</style>
+</head>
+<body>
+<header>南国石油　引換券</header>
+<div class="test">テスト用の画面です。実際のお支払いはありません。</div>
+<main>
+  <div id="msg">読み込み中です…</div>
+  <div id="content" hidden>
+    <h2>持っている引換券</h2>
+    <div id="vouchers"></div>
+    <h2>引換券を買う</h2>
+    <div id="notFriend" class="card" hidden>
+      <div class="name">購入には友だち追加が必要です</div>
+      <div class="sub">お店のLINEを友だち追加（ブロック中の方は解除）してから、開き直してください。</div>
+    </div>
+    <div id="products"></div>
+  </div>
+</main>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+const LIFF_ID = '2013384445-lGRNsFbk';
+const API_URL = 'https://script.google.com/macros/s/AKfycbykUvcXf8SQHUesik66_J0wka4nwTWB4ux8KWq--WrJ8RMg9Z7CbIMP76fcoG9nXz7a/exec';
+
+const $ = id => document.getElementById(id);
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+async function api(action, extra) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action, accessToken: liff.getAccessToken() }, extra || {}))
+  });
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error);
+  return data;
+}
+
+function showMessage(text) {
+  $('msg').textContent = text;
+  $('msg').hidden = !text;
+}
+
+function voucherCard(v) {
+  const card = el('div', 'card');
+  card.append(el('div', 'name', v.name));
+  const state = v.expired ? '期限切れ' : v.left > 0 ? `残り ${v.left} 回／${v.total} 回` : '使用済み';
+  card.append(el('div', 'sub', `${state}　有効期限：${v.expires}`));
+  if (v.expired || v.left <= 0) return card;
+
+  const use = el('button', 'use', 'お店で使う');
+  const ok = el('button', 'use', '1回使う（元に戻せません）');
+  const cancel = el('button', 'cancel', 'やめる');
+  const note = el('div', 'sub', 'スタッフの前で押してください。');
+  [note, ok, cancel].forEach(e => e.hidden = true);
+  // この確認画面で使う操作ID。通信し直しても2回減らないようにする
+  let requestId = '';
+  const toggle = confirming => {
+    use.hidden = confirming;
+    [note, ok, cancel].forEach(e => e.hidden = !confirming);
+  };
+  use.onclick = () => { requestId = requestId || newId(); toggle(true); };
+  cancel.onclick = () => toggle(false);
+  ok.onclick = async () => {
+    ok.disabled = cancel.disabled = true;
+    try {
+      await api('use', { voucherId: v.id, requestId });
+      await load();
+      alert('使用しました');
+    } catch (e) {
+      alert(e.message);
+      ok.disabled = cancel.disabled = false;
+    }
+  };
+  card.append(use, note, ok, cancel);
+  return card;
+}
+
+function productCard(p, friend) {
+  const card = el('div', 'card');
+  card.append(el('div', 'name', p.name));
+  card.append(el('div', 'sub', `${p.price.toLocaleString()}円（${p.count}回）　有効期限 ${p.months}か月`));
+  const buy = el('button', '', '購入する');
+  buy.disabled = !friend;
+  buy.onclick = async () => {
+    buy.disabled = true;
+    try {
+      const r = await api('buy', { productId: p.id });
+      location.href = r.url;
+    } catch (e) {
+      alert(e.message);
+      buy.disabled = false;
+    }
+  };
+  card.append(buy);
+  return card;
+}
+
+async function load() {
+  const data = await api('home');
+  const list = $('vouchers');
+  list.replaceChildren(...data.vouchers.slice().reverse().map(voucherCard));
+  if (!data.vouchers.length) list.append(el('div', 'card sub', 'まだありません。'));
+  $('notFriend').hidden = data.friend;
+  $('products').replaceChildren(...data.products.map(p => productCard(p, data.friend)));
+  $('content').hidden = false;
+  showMessage('');
+}
+
+function newId() {
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+(async () => {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    const sessionId = new URLSearchParams(location.search).get('session_id');
+    if (sessionId) {
+      showMessage('お支払いを確認しています…');
+      try {
+        await api('confirm', { sessionId });
+      } catch (e) {
+        alert(e.message);
+      }
+      history.replaceState(null, '', location.pathname);
+    }
+    await load();
+  } catch (e) {
+    showMessage(e.message || '読み込めませんでした。開き直してください。');
+  }
+})();
+</script>
+</body>
+</html>
