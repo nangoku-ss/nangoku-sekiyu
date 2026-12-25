@@ -16,6 +16,10 @@
   .sub{font-size:13px;color:#666;margin-bottom:10px}
   button{width:100%;border:0;border-radius:8px;padding:16px;font-size:17px;font-weight:bold;background:#06c755;color:#fff}
   button.use{background:#e63946}
+  button.big{padding:22px 16px;line-height:1.6}
+  button.big span{display:block}
+  button.big .main{font-size:24px}
+  button.big .note{font-size:16px}
   button.cancel{background:#999;margin-top:8px}
   button:disabled{background:#bbb}
   #msg{padding:20px;text-align:center}
@@ -75,7 +79,8 @@ function voucherCard(v) {
   if (v.expired || v.left <= 0) return card;
 
   const use = el('button', 'use', 'お店で使う');
-  const ok = el('button', 'use', '1回使う（元に戻せません）');
+  const ok = el('button', 'use big');
+  ok.append(el('span', 'main', '1回使う'), el('span', 'note', '（元に戻せません）'));
   const cancel = el('button', 'cancel', 'やめる');
   const note = el('div', 'sub', 'スタッフの前で押してください。');
   [note, ok, cancel].forEach(e => e.hidden = true);
