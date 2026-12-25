@@ -40,14 +40,18 @@
 <main>
   <div id="msg">読み込み中です…</div>
   <div id="content" hidden>
-    <h2>持っている引換券</h2>
-    <div id="vouchers"></div>
-    <h2>引換券を買う</h2>
-    <div id="notFriend" class="card" hidden>
-      <div class="name">購入には友だち追加が必要です</div>
-      <div class="sub">お店のLINEを友だち追加（ブロック中の方は解除）してから、開き直してください。</div>
+    <div id="mine">
+      <h2>持っている引換券</h2>
+      <div id="vouchers"></div>
     </div>
-    <div id="products"></div>
+    <div id="sale" hidden>
+      <h2>期間限定の引換券販売</h2>
+      <div id="notFriend" class="card" hidden>
+        <div class="name">購入には友だち追加が必要です</div>
+        <div class="sub">お店のLINEを友だち追加（ブロック中の方は解除）してから、開き直してください。</div>
+      </div>
+      <div id="products"></div>
+    </div>
   </div>
 </main>
 <div id="wait" role="status" hidden><div><i></i><span id="waitText"></span></div></div>
@@ -139,6 +143,7 @@ function productCard(p, friend) {
   const card = el('div', 'card');
   card.append(el('div', 'name', p.name));
   card.append(el('div', 'sub', `${p.price.toLocaleString()}円（${p.count}回）　有効期限 ${p.months}か月`));
+  card.append(el('div', 'sub', `販売は${p.until}まで。お支払いのあと、引換券がLINEに届きます。`));
   const buy = el('button', '', '購入する');
   buy.disabled = !friend;
   buy.onclick = async () => {
@@ -157,13 +162,19 @@ function productCard(p, friend) {
   return card;
 }
 
+// ?c=キャンペーン名 で開くと販売ページ。メニューから開くと持っている券だけ
+let campaign = '';
+
 async function load() {
-  const data = await api('home');
+  const data = await api('home', { campaign });
   const list = $('vouchers');
   list.replaceChildren(...data.vouchers.slice().reverse().map(voucherCard));
   if (!data.vouchers.length) list.append(el('div', 'card sub', 'まだありません。'));
+  $('mine').hidden = !!campaign;
+  $('sale').hidden = !campaign;
   $('notFriend').hidden = data.friend;
   $('products').replaceChildren(...data.products.map(p => productCard(p, data.friend)));
+  if (campaign && !data.products.length) $('products').append(el('div', 'card', '販売期間ではありません。'));
   $('content').hidden = false;
   showMessage('');
 }
@@ -179,7 +190,9 @@ window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }
   try {
     await liff.init({ liffId: LIFF_ID });
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
-    const sessionId = new URLSearchParams(location.search).get('session_id');
+    const query = new URLSearchParams(location.search);
+    campaign = query.get('c') || '';
+    const sessionId = query.get('session_id');
     if (sessionId) {
       showMessage('お支払いを確認しています…');
       try {
