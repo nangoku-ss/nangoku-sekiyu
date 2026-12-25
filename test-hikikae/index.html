@@ -16,6 +16,10 @@
   .sub{font-size:13px;color:#666;margin-bottom:10px}
   button{width:100%;border:0;border-radius:8px;padding:16px;font-size:17px;font-weight:bold;background:#06c755;color:#fff}
   button.use{background:#e63946}
+  .left{font-size:22px;font-weight:bold;margin:2px 0 4px}
+  .left b{font-size:44px;color:#e63946;margin:0 4px}
+  .left small{font-size:14px;color:#666;font-weight:normal;margin-left:8px}
+  .after{font-size:18px;font-weight:bold;text-align:center;margin-bottom:10px}
   button.big{padding:22px 16px;line-height:1.6}
   button.big span{display:block}
   button.big .main{font-size:24px}
@@ -86,21 +90,30 @@ function showWait(text) {
 function voucherCard(v) {
   const card = el('div', 'card');
   card.append(el('div', 'name', v.name));
-  const state = v.expired ? '期限切れ' : v.left > 0 ? `残り ${v.left} 回／${v.total} 回` : '使用済み';
-  card.append(el('div', 'sub', `${state}　有効期限：${v.expires}`));
-  if (v.expired || v.left <= 0) return card;
+  const usable = !v.expired && v.left > 0;
+  // 回数券は残り回数を大きく出す
+  const many = usable && v.total > 1;
+  if (many) {
+    const left = el('div', 'left');
+    left.append('残り', el('b', '', String(v.left)), '回', el('small', '', `（全${v.total}回）`));
+    card.append(left);
+  }
+  const state = v.expired ? '期限切れ' : v.left <= 0 ? '使用済み' : many ? '' : `残り ${v.left} 回`;
+  card.append(el('div', 'sub', `${state ? state + '　' : ''}有効期限：${v.expires}`));
+  if (!usable) return card;
 
   const use = el('button', 'use', 'お店で使う');
   const ok = el('button', 'use big');
   ok.append(el('span', 'main', '1回使う'), el('span', 'note', '（元に戻せません）'));
   const cancel = el('button', 'cancel', 'やめる');
   const note = el('div', 'sub', 'スタッフの前で押してください。');
-  [note, ok, cancel].forEach(e => e.hidden = true);
+  const after = el('div', 'after', v.left > 1 ? `残り ${v.left}回 → ${v.left - 1}回 になります` : 'これで使い切ります');
+  [note, after, ok, cancel].forEach(e => e.hidden = true);
   // この確認画面で使う操作ID。通信し直しても2回減らないようにする
   let requestId = '';
   const toggle = confirming => {
     use.hidden = confirming;
-    [note, ok, cancel].forEach(e => e.hidden = !confirming);
+    [note, after, ok, cancel].forEach(e => e.hidden = !confirming);
   };
   use.onclick = () => { requestId = requestId || newId(); toggle(true); };
   cancel.onclick = () => toggle(false);
@@ -111,14 +124,14 @@ function voucherCard(v) {
       await api('use', { voucherId: v.id, requestId });
       await load();
       showWait('');
-      alert('使用しました');
+      alert(v.left > 1 ? `使用しました。残り${v.left - 1}回です` : '使用しました。この券は使い切りました');
     } catch (e) {
       showWait('');
       alert(e.message);
       ok.disabled = cancel.disabled = false;
     }
   };
-  card.append(use, note, ok, cancel);
+  card.append(use, note, after, ok, cancel);
   return card;
 }
 
