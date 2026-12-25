@@ -26,6 +26,8 @@
   button.big .note{font-size:16px}
   button.cancel{background:#999;margin-top:8px}
   button:disabled{background:#bbb}
+  .count{background:#fff;border:3px solid #e63946;border-radius:10px;padding:10px;margin-bottom:10px;text-align:center;font-weight:bold;font-size:16px}
+  .count b{display:block;font-size:32px;color:#e63946;margin-top:2px}
   #msg{padding:20px;text-align:center}
   #wait{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:10}
   #wait[hidden]{display:none}
@@ -41,7 +43,7 @@
   <div id="msg">読み込み中です…</div>
   <div id="content" hidden>
     <div id="mine">
-      <h2>持っている引換券</h2>
+      <h2>あなたが持っている引換券</h2>
       <div id="vouchers"></div>
     </div>
     <div id="sale" hidden>
@@ -139,6 +141,36 @@ function voucherCard(v) {
   return card;
 }
 
+// 販売終了（終了日の23:59、日本時間）までの残り。30秒ごとに書き直す
+function remaining(end, now) {
+  const min = Math.floor((end - now) / 60000);
+  if (min < 0) return '';
+  const d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), m = min % 60;
+  return d ? `あと${d}日${h}時間` : h ? `あと${h}時間${m}分` : m ? `あと${m}分` : 'あと1分未満';
+}
+
+function endOf(until) {
+  const [y, m, d] = until.match(/\d+/g).map(Number);
+  return Date.parse(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T23:59:59+09:00`);
+}
+
+function countdown(until) {
+  const box = el('div', 'count', '販売終了まで');
+  box.dataset.end = endOf(until);
+  box.append(el('b'));
+  return box;
+}
+
+function tick() {
+  document.querySelectorAll('.count').forEach(box => {
+    const text = remaining(Number(box.dataset.end), Date.now());
+    box.querySelector('b').textContent = text || '販売は終了しました';
+    if (!text) (box.closest('.card') || $('products')).querySelectorAll('button').forEach(b => b.disabled = true);
+  });
+}
+setInterval(tick, 30000);
+document.addEventListener('visibilitychange', tick);
+
 function productCard(p, friend) {
   const card = el('div', 'card');
   card.append(el('div', 'name', p.name));
@@ -173,7 +205,12 @@ async function load() {
   $('mine').hidden = !!campaign;
   $('sale').hidden = !campaign;
   $('notFriend').hidden = data.friend;
-  $('products').replaceChildren(...data.products.map(p => productCard(p, data.friend)));
+  const cards = data.products.map(p => productCard(p, data.friend));
+  // 終了日がそろっていれば上に1つ、違えば商品ごとに出す
+  const same = new Set(data.products.map(p => p.until)).size === 1;
+  if (!same) cards.forEach((card, i) => card.insertBefore(countdown(data.products[i].until), card.querySelector('button')));
+  $('products').replaceChildren(...(same ? [countdown(data.products[0].until)] : []), ...cards);
+  tick();
   if (campaign && !data.products.length) $('products').append(el('div', 'card', '販売期間ではありません。'));
   $('content').hidden = false;
   showMessage('');
