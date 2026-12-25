@@ -23,6 +23,11 @@
   button.cancel{background:#999;margin-top:8px}
   button:disabled{background:#bbb}
   #msg{padding:20px;text-align:center}
+  #wait{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:10}
+  #wait[hidden]{display:none}
+  #wait div{background:#fff;border-radius:12px;padding:26px 30px;text-align:center;font-size:19px;font-weight:bold}
+  #wait i{display:block;width:40px;height:40px;margin:0 auto 14px;border:5px solid #ddd;border-top-color:#06c755;border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -41,6 +46,7 @@
     <div id="products"></div>
   </div>
 </main>
+<div id="wait" role="status" hidden><div><i></i><span id="waitText"></span></div></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
 const LIFF_ID = '2013384445-lGRNsFbk';
@@ -71,6 +77,12 @@ function showMessage(text) {
   $('msg').hidden = !text;
 }
 
+// 押した瞬間に出して、二度押しも防ぐ。空文字で消す
+function showWait(text) {
+  $('waitText').textContent = text;
+  $('wait').hidden = !text;
+}
+
 function voucherCard(v) {
   const card = el('div', 'card');
   card.append(el('div', 'name', v.name));
@@ -94,11 +106,14 @@ function voucherCard(v) {
   cancel.onclick = () => toggle(false);
   ok.onclick = async () => {
     ok.disabled = cancel.disabled = true;
+    showWait('お待ちください…');
     try {
       await api('use', { voucherId: v.id, requestId });
       await load();
+      showWait('');
       alert('使用しました');
     } catch (e) {
+      showWait('');
       alert(e.message);
       ok.disabled = cancel.disabled = false;
     }
@@ -115,10 +130,12 @@ function productCard(p, friend) {
   buy.disabled = !friend;
   buy.onclick = async () => {
     buy.disabled = true;
+    showWait('お支払いの画面を準備しています。お待ちください…');
     try {
       const r = await api('buy', { productId: p.id });
       location.href = r.url;
     } catch (e) {
+      showWait('');
       alert(e.message);
       buy.disabled = false;
     }
@@ -141,6 +158,9 @@ async function load() {
 function newId() {
   return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
 }
+
+// 支払い画面から「戻る」で帰ってきたときは、開き直して待ちの表示を消す
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 
 (async () => {
   try {
