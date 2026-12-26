@@ -176,8 +176,10 @@ function productCard(p, friend) {
   card.append(el('div', 'name', p.name));
   card.append(el('div', 'sub', `${p.price.toLocaleString()}円（${p.count}回）　有効期限 ${p.months}か月`));
   card.append(el('div', 'sub', `販売は${p.until}まで。お支払いのあと、引換券がLINEに届きます。`));
-  const buy = el('button', '', '購入する');
-  buy.disabled = !friend;
+  const full = p.limit > 0 && p.bought >= p.limit;
+  if (p.limit > 0) card.append(el('div', 'sub', `お一人${p.limit}個まで`));
+  const buy = el('button', '', full ? '上限まで購入済みです' : '購入する');
+  buy.disabled = !friend || full;
   buy.onclick = async () => {
     buy.disabled = true;
     showWait('お支払いの画面を準備しています。お待ちください…');
@@ -211,7 +213,9 @@ async function load() {
   if (!same) cards.forEach((card, i) => card.insertBefore(countdown(data.products[i].until), card.querySelector('button')));
   $('products').replaceChildren(...(same ? [countdown(data.products[0].until)] : []), ...cards);
   tick();
-  if (campaign && !data.products.length) $('products').append(el('div', 'card', '販売期間ではありません。'));
+  if (campaign && !data.products.length) $('products').append(el('div', 'card', data.startsOn
+    ? `このキャンペーンは${data.startsOn}から始まります。`
+    : 'このキャンペーンは終了しました。販売は終了しています。'));
   $('content').hidden = false;
   showMessage('');
 }
