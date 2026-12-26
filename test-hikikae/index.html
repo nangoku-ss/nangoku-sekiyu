@@ -214,7 +214,9 @@ let campaign = '';
 async function load() {
   const data = await api('home', { campaign });
   const list = $('vouchers');
-  list.replaceChildren(...data.vouchers.slice().reverse().map(voucherCard));
+  // 使える券を上に、使用済み・期限切れは下に。それぞれ新しい順
+  const rank = v => (!v.expired && v.left > 0 ? 0 : 1);
+  list.replaceChildren(...data.vouchers.slice().reverse().sort((a, b) => rank(a) - rank(b)).map(voucherCard));
   if (!data.vouchers.length) list.append(el('div', 'card sub', 'まだありません。'));
   $('mine').hidden = !!campaign;
   $('sale').hidden = !campaign;
