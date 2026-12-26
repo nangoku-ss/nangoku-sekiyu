@@ -71,7 +71,18 @@ function el(tag, cls, text) {
   return e;
 }
 
+// 混み合って失敗した時は、もう一度ためす（購入は二重にならないよう、やり直さない）
 async function api(action, extra) {
+  for (let i = 1; ; i++) {
+    try { return await request(action, extra); }
+    catch (err) {
+      if (action === 'buy' || i >= 3) throw err;
+      await new Promise(r => setTimeout(r, 1500 * i));
+    }
+  }
+}
+
+async function request(action, extra) {
   const res = await fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
