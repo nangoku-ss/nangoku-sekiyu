@@ -29,6 +29,7 @@
   .count{background:#fff;border:3px solid #e63946;border-radius:10px;padding:10px;margin-bottom:10px;text-align:center;font-weight:bold;font-size:16px}
   .count b{display:block;font-size:32px;color:#e63946;margin-top:2px}
   #msg{padding:20px;text-align:center}
+  #offline{border:3px solid #e63946;font-weight:bold;text-align:center}
   #notFriend{min-height:calc(100vh - 145px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:34px;font-weight:bold;line-height:1.7;text-align:center}
   #notFriend[hidden]{display:none}
   #notFriend a{display:block;width:82%;margin-top:36px;padding:18px 0;border-radius:10px;background:#06c755;color:#fff;font-size:24px;text-decoration:none}
@@ -47,6 +48,7 @@
   <div id="content" hidden>
     <div id="mine">
       <h2>あなたが持っている引換券</h2>
+      <div id="offline" class="card" hidden>いま通信できないため、保存した内容を表示しています。お店で使えます。</div>
       <div id="vouchers"></div>
     </div>
     <div id="sale" hidden>
@@ -67,10 +69,21 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbykUvcXf8SQHUesik66_J0w
 const FRIEND_URL = 'https://line.me/R/ti/p/%40815qazwq';
 
 const $ = id => document.getElementById(id);
+
+// サーバー側の故障のときに返る文。それ以外の文は「券が使い切り」などの正しい返事
+const SYSTEM_ERROR = 'うまくいきませんでした。少し待ってやり直してください。';
+
+/* 緊急用の保存（このスマホの中）。cache=持っている券、pending=通信できない間に使った分 */
+function read(key, none) {
+  try { return JSON.parse(localStorage.getItem('hikikae:' + key)) || none; } catch (e) { return none; }
+}
+function write(key, value) {
+  try { localStorage.setItem('hikikae:' + key, JSON.stringify(value)); return true; } catch (e) { return false; }
+}
 $('addFriend').href = FRIEND_URL;
 // 追加して戻ってきたら、開き直さなくても購入の画面に変える
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !$('notFriend').hidden) load().catch(() => {});
+  if (!document.hidden && (!$('notFriend').hidden || !$('offline').hidden)) load().catch(() => {});
 });
 
 function el(tag, cls, text) {
@@ -85,7 +98,7 @@ async function api(action, extra) {
   for (let i = 1; ; i++) {
     try { return await request(action, extra); }
     catch (err) {
-      if (action === 'buy' || i >= 3) throw err;
+      if (action === 'buy' || err.isUser || i >= 3) throw err;
       // 全員が同じ時にやり直さないように、待つ時間をばらす
       await new Promise(r => setTimeout(r, 1500 * i + Math.random() * 2000));
     }
@@ -94,12 +107,18 @@ async function api(action, extra) {
 
 async function request(action, extra) {
   const res = await fetch(API_URL, {
+    // 返事がないまま待ち続けない（購入は途中で打ち切らない）
+    signal: action !== 'buy' && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(Object.assign({ action, accessToken: liff.getAccessToken() }, extra || {}))
   });
   const data = await res.json();
-  if (!data.ok) throw new Error(data.error);
+  if (!data.ok) {
+    const err = new Error(data.error);
+    err.isUser = data.error !== SYSTEM_ERROR;
+    throw err;
+  }
   return data;
 }
 
@@ -114,7 +133,70 @@ function showWait(text) {
   $('wait').hidden = !text;
 }
 
-function voucherCard(v) {
+// 通信できない間に使った分を、残りから引く
+function withPending(vouchers) {
+  const pending = read('pending', []);
+  return vouchers.map(v => {
+    const mine = pending.filter(p => p.voucherId === v.id);
+    return Object.assign({}, v, {
+      left: Math.max(0, v.left - mine.length),
+      expired: v.expired || endOf(v.expires) < Date.now(),
+      usedAt: mine.length ? mine[mine.length - 1].at : ''
+    });
+  });
+}
+
+function showVouchers(vouchers, offline) {
+  const list = $('vouchers');
+  // 使える券を上に、使用済み・期限切れは下に。それぞれ新しい順
+  const rank = v => (!v.expired && v.left > 0 ? 0 : 1);
+  list.replaceChildren(...withPending(vouchers).reverse().sort((a, b) => rank(a) - rank(b)).map(v => voucherCard(v, offline)));
+  if (!vouchers.length) list.append(el('div', 'card sub', 'まだありません。'));
+  $('offline').hidden = !offline;
+}
+
+// 保存してある券を出す。保存がなければ false
+function showOffline() {
+  const cache = read('cache', null);
+  if (!cache) return false;
+  showVouchers(cache, true);
+  $('mine').hidden = false;
+  $('sale').hidden = true;
+  $('notFriend').hidden = true;
+  $('content').hidden = false;
+  showMessage('');
+  return true;
+}
+
+// 通信できないので、このスマホに「使った」と書いておく
+function useLater(v, requestId) {
+  const pending = read('pending', []);
+  if (!pending.some(p => p.requestId === requestId)) {
+    pending.push({ voucherId: v.id, requestId, at: new Date().toLocaleString('ja-JP') });
+  }
+  if (!write('pending', pending) || !showOffline()) {
+    alert('記録できませんでした。お店の人に「購入のお知らせ」を見せてください。');
+    return false;
+  }
+  alert(v.left > 1 ? `使用しました。残り${v.left - 1}回です` : '使用しました。この券は使い切りました');
+  return true;
+}
+
+// 通信が戻ったら、書いておいた分を台帳に反映する（同じ操作は2回数えられない）
+async function sync() {
+  for (const p of read('pending', [])) {
+    try {
+      await request('use', { voucherId: p.voucherId, requestId: p.requestId });
+    } catch (e) {
+      // 券の側の理由で反映できない時だけ消す。それ以外は次に開いた時にもう一度
+      if (!/使い切った|有効期限が切れて|引換券が見つかりません/.test(e.message)) return;
+      alert(`通信できない間の使用を反映できませんでした（${e.message}）。お店の人に伝えてください。`);
+    }
+    write('pending', read('pending', []).filter(x => x.requestId !== p.requestId));
+  }
+}
+
+function voucherCard(v, offline) {
   const card = el('div', 'card');
   card.append(el('div', 'name', v.name));
   const usable = !v.expired && v.left > 0;
@@ -127,6 +209,7 @@ function voucherCard(v) {
   }
   const state = v.expired ? '期限切れ' : v.left <= 0 ? '使用済み' : many ? '' : `残り ${v.left} 回`;
   card.append(el('div', 'sub', `${state ? state + '　' : ''}有効期限：${v.expires}`));
+  if (v.usedAt) card.append(el('div', 'sub', `通信できない間に使用：${v.usedAt}`));
   if (!usable) return card;
 
   const use = el('button', 'use', 'お店で使う');
@@ -146,6 +229,10 @@ function voucherCard(v) {
   cancel.onclick = () => toggle(false);
   ok.onclick = async () => {
     ok.disabled = cancel.disabled = true;
+    if (offline) {
+      if (!useLater(v, requestId)) ok.disabled = cancel.disabled = false;
+      return;
+    }
     showWait('お待ちください…');
     try {
       await api('use', { voucherId: v.id, requestId });
@@ -154,6 +241,8 @@ function voucherCard(v) {
       alert(v.left > 1 ? `使用しました。残り${v.left - 1}回です` : '使用しました。この券は使い切りました');
     } catch (e) {
       showWait('');
+      // 故障のときは緊急の形に切り替える。同じ操作IDなので、届いていても二重には減らない
+      if (!e.isUser && read('cache', null) && useLater(v, requestId)) return;
       alert(e.message);
       ok.disabled = cancel.disabled = false;
     }
@@ -221,16 +310,21 @@ function productCard(p, friend) {
 let campaign = '';
 
 async function load() {
-  const data = await api('home', { campaign });
+  await sync();
+  let data;
+  try {
+    data = await api('home', { campaign });
+  } catch (e) {
+    if (e.isUser || campaign) throw e;
+    if (showOffline()) return;
+    throw new Error('いま通信できません。お店の人にLINEの「購入のお知らせ」を見せてください。');
+  }
+  write('cache', data.vouchers);
   const blocked = !!campaign && !data.friend;
   $('notFriend').hidden = !blocked;
   $('content').hidden = blocked;
   if (blocked) { showMessage(''); return; }
-  const list = $('vouchers');
-  // 使える券を上に、使用済み・期限切れは下に。それぞれ新しい順
-  const rank = v => (!v.expired && v.left > 0 ? 0 : 1);
-  list.replaceChildren(...data.vouchers.slice().reverse().sort((a, b) => rank(a) - rank(b)).map(voucherCard));
-  if (!data.vouchers.length) list.append(el('div', 'card sub', 'まだありません。'));
+  showVouchers(data.vouchers, false);
   $('mine').hidden = !!campaign;
   $('sale').hidden = !campaign;
   const cards = data.products.map(p => productCard(p, data.friend));
