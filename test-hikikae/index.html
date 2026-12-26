@@ -31,6 +31,7 @@
   #msg{padding:20px;text-align:center}
   #notFriend{min-height:calc(100vh - 145px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:34px;font-weight:bold;line-height:1.7;text-align:center}
   #notFriend[hidden]{display:none}
+  #notFriend a{display:block;width:82%;margin-top:36px;padding:18px 0;border-radius:10px;background:#06c755;color:#fff;font-size:24px;text-decoration:none}
   #wait{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:10}
   #wait[hidden]{display:none}
   #wait div{background:#fff;border-radius:12px;padding:26px 30px;text-align:center;font-size:19px;font-weight:bold}
@@ -54,7 +55,7 @@
     </div>
   </div>
   <!-- 友だちでない人が販売ページを開いたときは、この一文だけを出す -->
-  <div id="notFriend" hidden><span>購入には</span><span>友だち追加が</span><span>必要です</span></div>
+  <div id="notFriend" hidden><span>購入には</span><span>友だち追加が</span><span>必要です</span><a id="addFriend">友だち追加する</a></div>
 </main>
 <div id="wait" role="status" hidden><div><i></i><span id="waitText"></span></div></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -62,7 +63,15 @@
 const LIFF_ID = '2013384445-lGRNsFbk';
 const API_URL = 'https://script.google.com/macros/s/AKfycbykUvcXf8SQHUesik66_J0wka4nwTWB4ux8KWq--WrJ8RMg9Z7CbIMP76fcoG9nXz7a/exec';
 
+// 友だち追加の行き先（テスト用のお店のLINE。本番は @416kxury に変える）
+const FRIEND_URL = 'https://line.me/R/ti/p/%40815qazwq';
+
 const $ = id => document.getElementById(id);
+$('addFriend').href = FRIEND_URL;
+// 追加して戻ってきたら、開き直さなくても購入の画面に変える
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !$('notFriend').hidden) load().catch(() => {});
+});
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
