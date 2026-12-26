@@ -106,6 +106,8 @@ async function api(action, extra) {
 }
 
 async function request(action, extra) {
+  // 試験版だけ：URLに down=1 を付けると、Googleが止まったふりをする（本番のページでは効かない）
+  if (location.pathname.includes("/test-") && pretendDown) throw new TypeError("試験：通信できないふり");
   const res = await fetch(API_URL, {
     // 返事がないまま待ち続けない（購入は途中で打ち切らない）
     signal: action !== 'buy' && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
@@ -308,6 +310,7 @@ function productCard(p, friend) {
 
 // ?c=キャンペーン名 で開くと販売ページ。メニューから開くと持っている券だけ
 let campaign = '';
+let pretendDown = false;
 
 async function load() {
   await sync();
@@ -353,6 +356,7 @@ window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     const query = new URLSearchParams(location.search);
     campaign = query.get('c') || '';
+    pretendDown = query.get('down') === '1';
     const sessionId = query.get('session_id');
     if (sessionId) {
       showMessage('お支払いを確認しています…');
