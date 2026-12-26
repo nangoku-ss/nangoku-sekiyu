@@ -77,7 +77,8 @@ async function api(action, extra) {
     try { return await request(action, extra); }
     catch (err) {
       if (action === 'buy' || i >= 3) throw err;
-      await new Promise(r => setTimeout(r, 1500 * i));
+      // 全員が同じ時にやり直さないように、待つ時間をばらす
+      await new Promise(r => setTimeout(r, 1500 * i + Math.random() * 2000));
     }
   }
 }
