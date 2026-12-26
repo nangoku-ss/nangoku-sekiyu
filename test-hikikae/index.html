@@ -29,6 +29,8 @@
   .count{background:#fff;border:3px solid #e63946;border-radius:10px;padding:10px;margin-bottom:10px;text-align:center;font-weight:bold;font-size:16px}
   .count b{display:block;font-size:32px;color:#e63946;margin-top:2px}
   #msg{padding:20px;text-align:center}
+  #notFriend{min-height:calc(100vh - 145px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:34px;font-weight:bold;line-height:1.7;text-align:center}
+  #notFriend[hidden]{display:none}
   #wait{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:10}
   #wait[hidden]{display:none}
   #wait div{background:#fff;border-radius:12px;padding:26px 30px;text-align:center;font-size:19px;font-weight:bold}
@@ -48,13 +50,11 @@
     </div>
     <div id="sale" hidden>
       <h2>期間限定の引換券販売</h2>
-      <div id="notFriend" class="card" hidden>
-        <div class="name">購入には友だち追加が必要です</div>
-        <div class="sub">お店のLINEを友だち追加（ブロック中の方は解除）してから、開き直してください。</div>
-      </div>
       <div id="products"></div>
     </div>
   </div>
+  <!-- 友だちでない人が販売ページを開いたときは、この一文だけを出す -->
+  <div id="notFriend" hidden><span>購入には</span><span>友だち追加が</span><span>必要です</span></div>
 </main>
 <div id="wait" role="status" hidden><div><i></i><span id="waitText"></span></div></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -213,6 +213,10 @@ let campaign = '';
 
 async function load() {
   const data = await api('home', { campaign });
+  const blocked = !!campaign && !data.friend;
+  $('notFriend').hidden = !blocked;
+  $('content').hidden = blocked;
+  if (blocked) { showMessage(''); return; }
   const list = $('vouchers');
   // 使える券を上に、使用済み・期限切れは下に。それぞれ新しい順
   const rank = v => (!v.expired && v.left > 0 ? 0 : 1);
@@ -220,7 +224,6 @@ async function load() {
   if (!data.vouchers.length) list.append(el('div', 'card sub', 'まだありません。'));
   $('mine').hidden = !!campaign;
   $('sale').hidden = !campaign;
-  $('notFriend').hidden = data.friend;
   const cards = data.products.map(p => productCard(p, data.friend));
   // 終了日がそろっていれば上に1つ、違えば商品ごとに出す
   const same = new Set(data.products.map(p => p.until)).size === 1;
