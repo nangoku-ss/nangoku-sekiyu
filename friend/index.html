@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>南国石油の公式LINE</title>
+<style>
+  body{margin:0;font-family:'Helvetica Neue',Arial,sans-serif;background:#f4f4f6;color:#222}
+  header{background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;padding:14px 16px;font-weight:bold}
+  main{min-height:calc(100vh - 52px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 16px;box-sizing:border-box}
+  #text{font-size:28px;font-weight:bold;line-height:1.7}
+  #link{display:block;width:82%;max-width:420px;margin-top:36px;padding:18px 0;border-radius:10px;background:#06c755;color:#fff;font-size:24px;font-weight:bold;text-decoration:none}
+  #note{font-size:12px;color:#777;margin-top:40px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>南国石油</header>
+<main>
+  <!-- ボタンは最初から出す。記録の仕組みが止まっても、友だち追加はできる -->
+  <div id="text">南国石油のLINEを<br>友だち追加してください</div>
+  <a id="link" href="https://line.me/R/ti/p/%40416kxury">友だち追加する</a>
+  <div id="note">どこから友だち追加されたかを調べるため、<br>LINEの表示名とIDを記録することがあります。</div>
+</main>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+const LIFF_ID = '2013457384-apNV8iFg';
+const API_URL = 'https://script.google.com/macros/s/AKfycbz6pWGTJPQ6Hgs5UKs942nT9wAGW6p5AlqltBfupCPUwASmjs7Eskbq3ciQe8690Ahnbw/exec';
+
+const openedUrl = location.href; // LINEがURLを書き換える前の形も見る
+
+function send(body) {
+  return fetch(API_URL, {
+    method: 'POST', keepalive: true,
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  }).catch(() => {});
+}
+
+(async () => {
+  await liff.init({ liffId: LIFF_ID });
+  const m = /from(?:=|%3D|%253D)([a-z-]+)/i.exec(openedUrl + ' ' + location.href);
+  if (!m) return;
+  const from = m[1];
+  // LINEの外で開いた時は、ログインを求めない（そこでやめる人を出さない）。回数だけ数える
+  if (!liff.isInClient() && !liff.isLoggedIn()) { send({ action: 'open', from }); return; }
+  async function record() {
+    let friend = false;
+    try { friend = (await liff.getFriendship()).friendFlag; } catch (e) {}
+    if (friend) {
+      document.getElementById('text').textContent = '友だち登録ありがとうございます';
+      document.getElementById('link').textContent = 'LINEを開く';
+    }
+    await send({ action: 'source', from, accessToken: liff.getAccessToken() });
+  }
+  // 追加して戻ってきたら、「追加した」と記録する
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) record(); });
+  await record();
+})().catch(() => {});
+</script>
+</body>
+</html>
