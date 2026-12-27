@@ -311,6 +311,7 @@ function productCard(p, friend) {
 // ?c=キャンペーン名 で開くと販売ページ。メニューから開くと持っている券だけ
 let campaign = '';
 let pretendDown = false;
+const openedUrl = location.href; // LINEがURLを書き換える前の形も見る
 
 async function load() {
   await sync();
@@ -356,7 +357,9 @@ window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     const query = new URLSearchParams(location.search);
     campaign = query.get('c') || '';
-    pretendDown = query.get('down') === '1';
+    // 試験版だけの「止まったふり」。LINEの中では down=1 が %3D などの形で渡ることがある
+    pretendDown = location.pathname.includes('/test-') && /down(=|%3D|%253D)1/i.test(openedUrl + ' ' + location.href);
+    if (pretendDown) document.querySelector('.test').textContent = 'テスト：いま「止まったふり」をしています';
     const sessionId = query.get('session_id');
     if (sessionId) {
       showMessage('お支払いを確認しています…');
