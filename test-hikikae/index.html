@@ -30,9 +30,10 @@
   .count b{display:block;font-size:32px;color:#e63946;margin-top:2px}
   #msg{padding:20px;text-align:center}
   #offline{border:3px solid #e63946;font-weight:bold;text-align:center}
-  #notFriend{min-height:calc(100vh - 145px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:34px;font-weight:bold;line-height:1.7;text-align:center}
-  #notFriend[hidden]{display:none}
-  #notFriend a{display:block;width:82%;margin-top:36px;padding:18px 0;border-radius:10px;background:#06c755;color:#fff;font-size:24px;text-decoration:none}
+  #notFriend,#invite{min-height:calc(100vh - 145px);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:34px;font-weight:bold;line-height:1.7;text-align:center}
+  #notFriend[hidden],#invite[hidden]{display:none}
+  #invite{font-size:28px}
+  #notFriend a,#invite a{display:block;width:82%;margin-top:36px;padding:18px 0;border-radius:10px;background:#06c755;color:#fff;font-size:24px;text-decoration:none}
   #wait{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:10}
   #wait[hidden]{display:none}
   #wait div{background:#fff;border-radius:12px;padding:26px 30px;text-align:center;font-size:19px;font-weight:bold}
@@ -58,6 +59,8 @@
   </div>
   <!-- 友だちでない人が販売ページを開いたときは、この一文だけを出す -->
   <div id="notFriend" hidden><span>購入には</span><span>友だち追加が</span><span>必要です</span><a id="addFriend">友だち追加する</a></div>
+  <!-- 場所ごとのURL（?from=）から開いた人に出す画面 -->
+  <div id="invite" hidden><span id="inviteText"></span><a id="inviteLink"></a></div>
 </main>
 <div id="wait" role="status" hidden><div><i></i><span id="waitText"></span></div></div>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -81,9 +84,23 @@ function write(key, value) {
   try { localStorage.setItem('hikikae:' + key, JSON.stringify(value)); return true; } catch (e) { return false; }
 }
 $('addFriend').href = FRIEND_URL;
+// 場所ごとのURL（from=）で開いた時。記録できなくても、友だち追加のボタンは必ず出す
+let source = '';
+async function invite() {
+  let friend = false;
+  try { friend = (await liff.getFriendship()).friendFlag; } catch (e) {}
+  $('inviteText').textContent = friend ? '友だち登録ありがとうございます' : '南国石油のLINEを友だち追加してください';
+  $('inviteLink').textContent = friend ? 'LINEを開く' : '友だち追加する';
+  $('inviteLink').href = FRIEND_URL;
+  $('invite').hidden = false;
+  showMessage('');
+  api('source', { from: source }).catch(() => {});
+}
 // 追加して戻ってきたら、開き直さなくても購入の画面に変える
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && (!$('notFriend').hidden || !$('offline').hidden)) load().catch(() => {});
+  if (document.hidden) return;
+  if (source) invite();
+  else if (!$('notFriend').hidden || !$('offline').hidden) load().catch(() => {});
 });
 
 function el(tag, cls, text) {
@@ -360,6 +377,8 @@ window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); }
     // 試験版だけの「止まったふり」。LINEの中では down=1 が %3D などの形で渡ることがある
     pretendDown = location.pathname.includes('/test-') && /down(=|%3D|%253D)1/i.test(openedUrl + ' ' + location.href);
     if (pretendDown) document.querySelector('.test').textContent = 'テスト：いま「止まったふり」をしています';
+    const from = /from(?:=|%3D|%253D)([a-z-]+)/i.exec(openedUrl + ' ' + location.href);
+    if (from) { source = from[1]; await invite(); return; }
     const sessionId = query.get('session_id');
     if (sessionId) {
       showMessage('お支払いを確認しています…');
