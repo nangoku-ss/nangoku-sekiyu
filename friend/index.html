@@ -56,18 +56,27 @@ function send(body) {
     send({ action: 'open', from });
     return;
   }
+  async function isFriend() {
+    try { return (await liff.getFriendship()).friendFlag === true; } catch (e) { return false; }
+  }
   async function record() {
-    let friend = false;
-    try { friend = (await liff.getFriendship()).friendFlag; } catch (e) {}
+    const friend = await isFriend();
     if (friend) {
       document.getElementById('text').textContent = '友だち登録ありがとうございます';
       document.getElementById('link').textContent = 'LINEを開く';
     }
     await send({ action: 'source', from, accessToken: liff.getAccessToken() });
+    return friend;
   }
   // 追加して戻ってきたら、「追加した」と記録する
   document.addEventListener('visibilitychange', () => { if (!document.hidden) record(); });
-  await record();
+  if (await record()) return;
+  // 追加の画面を閉じただけでは上の合図が来ない（2026-12-28に実機で確認）。3秒ごとに確かめる（5分まで）
+  let tries = 0;
+  const timer = setInterval(async () => {
+    if (++tries >= 100) clearInterval(timer);
+    if (await isFriend()) { clearInterval(timer); record(); }
+  }, 3000);
 })().catch(() => {});
 </script>
 </body>
