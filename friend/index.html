@@ -49,7 +49,9 @@ function send(body) {
   // LINEの外（インスタの中など）で開いた時は、ボタンでLINEの中に開き直す。そこで誰がどこから来たかを記録する
   // ここではログインを求めない。回数だけ数える
   if (!liff.isInClient() && !liff.isLoggedIn()) {
-    document.getElementById('link').href = 'https://liff.line.me/' + LIFF_ID + '?from=' + from;
+    // liff.line.me はインスタの中で同じ画面に戻るだけだった（2026-12-28に実機で確認）。
+    // line.me/R/app/ は公式では非推奨。使えなくなっても、下の「こちら」から友だち追加はできる
+    document.getElementById('link').href = 'https://line.me/R/app/' + LIFF_ID + '?from=' + from;
     document.getElementById('direct').hidden = false;
     send({ action: 'open', from });
     return;
