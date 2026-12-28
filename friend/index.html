@@ -11,6 +11,8 @@
   main{min-height:calc(100vh - 52px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 16px;box-sizing:border-box}
   #text{font-size:28px;font-weight:bold;line-height:1.7}
   #link{display:block;width:82%;max-width:420px;margin-top:36px;padding:18px 0;border-radius:10px;background:#06c755;color:#fff;font-size:24px;font-weight:bold;text-decoration:none}
+  #direct{margin-top:28px;font-size:15px;color:#555}
+  #direct[hidden]{display:none}
   #note{font-size:12px;color:#777;margin-top:40px;line-height:1.7}
 </style>
 </head>
@@ -20,6 +22,8 @@
   <!-- ボタンは最初から出す。記録の仕組みが止まっても、友だち追加はできる -->
   <div id="text">南国石油のLINEを<br>友だち追加してください</div>
   <a id="link" href="https://line.me/R/ti/p/%40416kxury">友だち追加する</a>
+  <!-- 上のボタンでLINEが開けない端末でも、友だち追加できる道を残す -->
+  <a id="direct" href="https://line.me/R/ti/p/%40416kxury" hidden>ボタンで進めないときはこちら</a>
   <div id="note">どこから友だち追加されたかを調べるため、<br>LINEの表示名とIDを記録することがあります。</div>
 </main>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -42,8 +46,14 @@ function send(body) {
   const m = /from(?:=|%3D|%253D)([a-z-]+)/i.exec(openedUrl + ' ' + location.href);
   if (!m) return;
   const from = m[1];
-  // LINEの外で開いた時は、ログインを求めない（そこでやめる人を出さない）。回数だけ数える
-  if (!liff.isInClient() && !liff.isLoggedIn()) { send({ action: 'open', from }); return; }
+  // LINEの外（インスタの中など）で開いた時は、ボタンでLINEの中に開き直す。そこで誰がどこから来たかを記録する
+  // ここではログインを求めない。回数だけ数える
+  if (!liff.isInClient() && !liff.isLoggedIn()) {
+    document.getElementById('link').href = 'https://liff.line.me/' + LIFF_ID + '?from=' + from;
+    document.getElementById('direct').hidden = false;
+    send({ action: 'open', from });
+    return;
+  }
   async function record() {
     let friend = false;
     try { friend = (await liff.getFriendship()).friendFlag; } catch (e) {}
